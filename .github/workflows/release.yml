@@ -1,7 +1,8 @@
 # A release is made by a push to main whose composer.json version has no GitHub Release yet: a merged pull request that
-# bumps "version" and adds its CHANGELOG.md entry. The run checks once more (./ci.sh), creates the tag vX.Y.Z on that
-# commit and publishes the GitHub Release with the package (git archive) and its SHA256SUMS. A version is released once
-# and never replaced: a run whose version already has a release does nothing.
+# bumps "version" and dates its CHANGELOG.md entry (`## X.Y.Z (YYYY-MM-DD)`). The run checks once more (./ci.sh), creates
+# the tag vX.Y.Z on that commit and publishes the GitHub Release with the package (git archive) and its SHA256SUMS. A
+# version is released once and never replaced: a run whose version already has a release, or whose entry is still
+# `(unreleased)`, does nothing.
 name: release
 
 on:
@@ -32,6 +33,9 @@ jobs:
           version=$(jq -r .version composer.json)
           printf '%s' "$version" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+$' || { echo "composer.json has no X.Y.Z version"; exit 1; }
           grep -q "^## $version " CHANGELOG.md || { echo "CHANGELOG.md has no entry for $version"; exit 1; }
+          if grep -q "^## $version (unreleased)" CHANGELOG.md; then
+            echo "$version is not released yet (CHANGELOG.md): nothing to do"; echo go=no >> "$GITHUB_OUTPUT"; exit 0
+          fi
           code=$(curl -sS -o /dev/null -w '%{http_code}' -H "Authorization: Bearer $GH_TOKEN" \
             "$GITHUB_API_URL/repos/$GITHUB_REPOSITORY/releases/tags/v$version")
           case $code in

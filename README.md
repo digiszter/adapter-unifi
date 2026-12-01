@@ -92,7 +92,8 @@ real controller is needed.
 
 ## Releases
 
-A merged pull request that bumps `version` in `composer.json` and adds its `CHANGELOG.md` entry is released by
+A merged pull request that bumps `version` in `composer.json` and dates its `CHANGELOG.md` entry
+(`## X.Y.Z (YYYY-MM-DD)`; an `(unreleased)` entry is not released) is released by
 `.github/workflows/release.yml`: tag `vX.Y.Z` and a GitHub Release with the package and its `SHA256SUMS`.
 
 ## License
