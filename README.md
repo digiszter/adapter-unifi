@@ -1,0 +1,100 @@
+# adapter-unifi
+
+The UniFi Network adapter of School OS's `core.wifi` function. It runs inside School OS as a module package
+(`school-os-module`, module `unifi_network`, provider `unifi_network.wifi`), on the server that reaches the controller over the
+institution's network: no agent, no inbound port. It needs a UniFi Network controller with an API key (Network 9 or later).
+
+## What it does
+
+| Capability | How |
+|---|---|
+| `schedule` | each room network's weekly on-windows, as the WLAN's `schedule_with_duration` (one blocking entry per day) |
+| `on_air` | the networks the access points broadcast now (`stat/device`) |
+| `passwords` | a room or the guest network's passphrase, for its join code; never another network's |
+
+A report lists every WLAN: a room network (`<prefix><room number>`), the guest network, and the rest as `other`. A
+network's windows are when it broadcasts; a switched-off network has none.
+
+Applying a desired state writes only listed room networks that the `writable` setting allows, only while the state is
+valid, and only where they differ: no window = switched off, the whole week = on without a schedule, anything else = on
+with holes cut into a week-long block. Each write is read back from the controller's answer and acknowledged with the
+desired generation (kept in the module's directory, `acks.json`); a change made by hand on the controller drops the
+acknowledgement, and the next desired state restores it. A room network it may not write is reported under a durable
+local override, so School OS leaves it alone.
+
+The controller reconfigures the access points after every WLAN change: writes are 2 s apart, and a busy answer (429,
+502, 503, 504, or no answer) is retried after 5, 15 and 30 s. If it stays busy, the rest of that round is not written.
+
+## Settings
+
+The module's settings (`modules.unifi_network` in the installation's `config.yaml`, next to its `enabled` switch):
+
+| Key | Meaning |
+|---|---|
+| `controller_url` | the controller's address, `https://` only |
+| `site` | the UniFi site (`default`) |
+| `guest_ssid` | the guest network's name |
+| `room_ssid_prefix` | a room network is `<prefix><room number>`; empty: the guest network's name up to its first hyphen |
+| `writable` | the room networks it may switch: `["*"]` all of them, or their names; empty: it only reads |
+
+The binding (`adapters.core.wifi.default`) holds what the adapter never sees: the API key (a secret file), the allowed
+address and the controller's certificate pin. The adapter sends `X-API-KEY: {credential}`; School OS puts the key in.
+
+```yaml
+adapters:
+  core:
+    wifi:
+      default:
+        enabled: true
+        transport: in_process
+        provider: unifi_network.wifi
+        credentials:
+          - {secret: unifi_api_key}
+        endpoints:
+          - url: https://192.0.2.1/proxy/network/
+            lan: true
+            tls_pin: sha256//<base64 of the controller's public key's SHA-256>
+modules:
+  unifi_network:
+    enabled: true
+    controller_url: https://192.0.2.1
+    guest_ssid: Example-guest
+    writable: []
+```
+
+The pin: `openssl s_client -connect 192.0.2.1:443 </dev/null | openssl x509 -pubkey -noout | openssl pkey -pubin -outform der | openssl dgst -sha256 -binary | base64`.
+
+## Install, upgrade, roll back
+
+Install: add the package to the installation's Composer files, run `php bin/modules.php check`, then set the module and
+the binding above. Start with `writable: []` (it only reads) and compare its report with the controller; then open the
+room networks one by one, or `["*"]`.
+
+Upgrade: a new version of the package; the acknowledgements are kept.
+
+Roll back: remove the binding (or set `writable: []`). The controller keeps the last written schedules; School OS's
+own WiFi writer takes over again where it is configured.
+
+## Compatibility
+
+| adapter-unifi | core.wifi | module API |
+|---|---|---|
+| 0.1 | 1.0 | 2.1 |
+
+Until the module API's 2.1 release, `candidates/` holds the pinned release candidates of `school-os/module-api` and
+`school-os/module-testkit` (their checksums: `candidates/SHA256SUMS`, and the zips' SHA-1 in `composer.json`).
+
+## Development
+
+`./ci.sh` runs the whole check: the candidates' checksums, the Composer install, PHPUnit, PHPStan at its strictest and
+the module boundary. The tests run against a sample controller in memory (`tests/Support/MockController.php`); no
+real controller is needed.
+
+## Releases
+
+A merged pull request that bumps `version` in `composer.json` and adds its `CHANGELOG.md` entry is released by
+`.github/workflows/release.yml`: tag `vX.Y.Z` and a GitHub Release with the package and its `SHA256SUMS`.
+
+## License
+
+Apache-2.0, see `LICENSE`.
