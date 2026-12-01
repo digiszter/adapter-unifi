@@ -90,6 +90,24 @@ Until the module API's 2.1 release, `candidates/` holds the pinned release candi
 the module boundary. The tests run against a sample controller in memory (`tests/Support/MockController.php`); no
 real controller is needed.
 
+The host trial checks what the unit tests cannot: the package installed by Composer into a real School OS host, the
+host's WiFi job and its WiFi screens' reader through the binding, with the host's outbound port, its endpoint allowlist,
+the certificate pin and the secret. The host is pinned to one commit (`.github/host-commit`) so a change of the host
+never turns this repository's CI red unnoticed; move the pin on purpose, together with the compatibility table. The
+sample controller (`host-trial/mock-server.php`, the same `MockController` over TLS with a self-signed certificate)
+listens on a private address, as School OS never calls a loopback one. The steps: install and `bin/modules.php check`,
+the first round (three room networks written, the guest and other networks untouched, the secret on every call), the
+screens' reader (room networks, the guest network, the passwords), a quiet second round, a change by hand restored,
+read only (`writable: []`: a durable override, no write), and a foreign pin (refused after the handshake, before any
+request). CI runs it in the `host` job when the repository variable `SCHOOL_OS_HOST_REPOSITORY` is set (and, for a
+private host, the read-only secret `SCHOOL_OS_READ_TOKEN`); by hand, on a disposable host checkout with its
+dependencies and database:
+
+```sh
+php host-trial/mock-server.php . /tmp/mock <private address> 8443 &   # an address of the machine, not a loopback one
+MOCK_ADDRESS=<private address>:8443 MOCK_SHARED=/tmp/mock bin/host-integration.sh <host directory>
+```
+
 ## Releases
 
 A merged pull request that bumps `version` in `composer.json` and dates its `CHANGELOG.md` entry
