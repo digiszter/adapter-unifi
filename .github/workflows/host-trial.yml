@@ -1,0 +1,151 @@
+# The package's host trial (bin/host-trial.sh, with bin/host-integration.sh as its host tests) in the School OS host
+# pinned by .github/host-artifact: the host artifact is downloaded from the host repository's Actions artifacts and
+# checked against the pin before use (bin/fetch-host.sh); no checkout of the host repository. Apart from the package's
+# own CI (ci.yml: its tests, PHPStan, the module boundary, on the released module API and test kit), and never a gate:
+# without a pin, or when the pinned artifact is no longer there (a host artifact is kept for 90 days), the trial is
+# skipped with a notice, not failed; neither a merge nor a release waits for it. A newer host never turns it red: the
+# pin is moved on purpose (bin/fetch-host.sh pin). A pinned archive with another digest fails it.
+#
+# The artifacts are read with a short-lived token of a read-only GitHub App installed on the host repository (it needs
+# `Actions: Read-only` there; variable SOS_READ_APP_ID, secret SOS_READ_APP_PRIVATE_KEY); without them (a fork's pull
+# request) the trial is skipped too.
+name: Host trial
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+env:
+  # the host repository (owner/name): the App token is asked for it alone
+  SCHOOL_OS_HOST_REPOSITORY: sitya/digiszter
+
+jobs:
+  # the pin, and its artifact still there: otherwise the host job is skipped, not failed
+  pin:
+    if: vars.SOS_READ_APP_ID != ''
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      run: ${{ steps.artifact.outputs.run || steps.file.outputs.run }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          sparse-checkout: .github/host-artifact
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
+      - id: file
+        run: |
+          [[ "$SCHOOL_OS_HOST_REPOSITORY" =~ ^([A-Za-z0-9-]+)/([A-Za-z0-9._-]+)$ ]] || { echo 'SCHOOL_OS_HOST_REPOSITORY: owner/name'; exit 1; }
+          { echo "owner=${BASH_REMATCH[1]}"; echo "name=${BASH_REMATCH[2]}"; } >> "$GITHUB_OUTPUT"
+          line="$(grep -svE '^\s*(#|$)' .github/host-artifact || :)"
+          if [ -z "$line" ]; then
+            echo '::notice::No host artifact is pinned (.github/host-artifact): the host trial is skipped.'
+            echo run=no >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          [[ "$line" =~ ^[0-9a-f]{64}\ \ (school-os-host-[0-9a-f]{40})\.tar\.gz$ ]] \
+            || { echo '.github/host-artifact: one line "<sha256>  school-os-host-<commit>.tar.gz"'; exit 1; }
+          echo "artifact=${BASH_REMATCH[1]}" >> "$GITHUB_OUTPUT"
+      - uses: actions/create-github-app-token@64ab729a6294000f5aa4a4bc0b73d1f32bc45510 # v3.3.0
+        if: steps.file.outputs.artifact != ''
+        id: token
+        with:
+          app-id: ${{ vars.SOS_READ_APP_ID }}
+          private-key: ${{ secrets.SOS_READ_APP_PRIVATE_KEY }}
+          owner: ${{ steps.file.outputs.owner }}
+          repositories: ${{ steps.file.outputs.name }}
+          permission-actions: read
+      - id: artifact
+        if: steps.file.outputs.artifact != ''
+        env:
+          GH_TOKEN: ${{ steps.token.outputs.token }}
+          ARTIFACT: ${{ steps.file.outputs.artifact }}
+        run: |
+          have="$(curl -fsS -H "Authorization: Bearer $GH_TOKEN" -H 'Accept: application/vnd.github+json' \
+            "$GITHUB_API_URL/repos/$SCHOOL_OS_HOST_REPOSITORY/actions/artifacts?name=$ARTIFACT&per_page=100" \
+            | jq '[.artifacts[] | select(.expired | not)] | length')"
+          if [ "$have" = 0 ]; then
+            echo "::warning::The pinned host artifact $ARTIFACT is no longer there: the host trial is skipped. Move the pin (bin/fetch-host.sh pin)."
+            echo run=no >> "$GITHUB_OUTPUT"
+          else
+            echo run=yes >> "$GITHUB_OUTPUT"
+          fi
+
+  host:
+    needs: pin
+    if: needs.pin.outputs.run == 'yes'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      DIGISZTER_ETC: ${{ github.workspace }}/.host-etc
+      DIGISZTER_DISPOSABLE_DB: '1'
+      # School OS never calls a loopback address: the sample controller gets a private one
+      MOCK_ADDRESS: 10.200.0.1:8443
+      MOCK_SHARED: ${{ github.workspace }}/.host-mock
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: package
+          persist-credentials: false
+      - id: host
+        run: |
+          [[ "$SCHOOL_OS_HOST_REPOSITORY" =~ ^([A-Za-z0-9-]+)/([A-Za-z0-9._-]+)$ ]] || { echo 'SCHOOL_OS_HOST_REPOSITORY: owner/name'; exit 1; }
+          { echo "owner=${BASH_REMATCH[1]}"; echo "name=${BASH_REMATCH[2]}"; } >> "$GITHUB_OUTPUT"
+      - uses: actions/create-github-app-token@64ab729a6294000f5aa4a4bc0b73d1f32bc45510 # v3.3.0
+        id: token
+        with:
+          app-id: ${{ vars.SOS_READ_APP_ID }}
+          private-key: ${{ secrets.SOS_READ_APP_PRIVATE_KEY }}
+          owner: ${{ steps.host.outputs.owner }}
+          repositories: ${{ steps.host.outputs.name }}
+          permission-actions: read
+      - name: The pinned host
+        env:
+          GH_TOKEN: ${{ steps.token.outputs.token }}
+        run: package/bin/fetch-host.sh get package/.github/host-artifact host
+      # the host's sample settings, pointed at the runner's database
+      - name: The host's settings
+        working-directory: host
+        run: |
+          mkdir -p "$DIGISZTER_ETC/naplok" "$DIGISZTER_ETC/mentes" "$DIGISZTER_ETC/secrets"
+          printf 'digiszter:\n  db_host: 127.0.0.1\n' > "$DIGISZTER_ETC/ci.yaml"
+          cp docker/secrets/* "$DIGISZTER_ETC/secrets/" && chmod 0600 "$DIGISZTER_ETC"/secrets/*
+          echo "DIGISZTER_CONFIG=$PWD/docker/config.yaml:$DIGISZTER_ETC/ci.yaml" >> "$GITHUB_ENV"
+          echo "DIGISZTER_SECRETS_DIR=$DIGISZTER_ETC/secrets" >> "$GITHUB_ENV"
+      - uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # 2.40.0
+        with:
+          php-version: '8.3'
+          extensions: pdo_mysql, zip, mbstring, gd
+          coverage: none
+          tools: composer:v2
+      - name: MySQL 8.0 with the host's schema, and the mail catcher
+        run: |
+          docker run -d --name db -p 3306:3306 \
+            -e MYSQL_ROOT_PASSWORD=root -e MYSQL_DATABASE=digiszter \
+            -e MYSQL_USER=digiszter -e MYSQL_PASSWORD=digiszter \
+            -v "$PWD/host/database/schema:/docker-entrypoint-initdb.d:ro" --tmpfs /var/lib/mysql \
+            mysql:8.0 \
+            --sql-mode=ONLY_FULL_GROUP_BY,STRICT_TRANS_TABLES,NO_ZERO_IN_DATE,NO_ZERO_DATE,ERROR_FOR_DIVISION_BY_ZERO,NO_ENGINE_SUBSTITUTION
+          docker run -d --name mailpit -p 1025:1025 -e MP_SMTP_AUTH_ACCEPT_ANY=true -e MP_SMTP_AUTH_ALLOW_INSECURE=true axllent/mailpit:v1.21
+          echo "127.0.0.1 mailpit" | sudo tee -a /etc/hosts
+      - name: The sample controller
+        run: |
+          sudo ip addr add "${MOCK_ADDRESS%:*}/32" dev lo
+          mkdir -p "$MOCK_SHARED"
+          nohup php package/host-trial/mock-server.php package "$MOCK_SHARED" "${MOCK_ADDRESS%:*}" "${MOCK_ADDRESS#*:}" > "$RUNNER_TEMP/mock.log" 2>&1 &
+          for _ in $(seq 50); do [ -e "$MOCK_SHARED/ready" ] && exit 0; sleep 0.2; done
+          cat "$RUNNER_TEMP/mock.log"; exit 1
+      - name: MySQL ready
+        run: |
+          for _ in $(seq 1 90); do
+            docker logs db 2>&1 | grep -q "port: 3306  MySQL Community Server" && exit 0
+            sleep 2
+          done
+          echo "MySQL did not start" && docker logs db && exit 1
+      # installed from this checkout, switched on, the host tests, removed (bin/host-trial.sh)
+      - name: Host trial
+        run: package/bin/host-trial.sh host -- "$GITHUB_WORKSPACE/package/bin/host-integration.sh" .
