@@ -6,9 +6,9 @@
 # skipped with a notice, not failed; neither a merge nor a release waits for it. A newer host never turns it red: the
 # pin is moved on purpose (bin/fetch-host.sh pin). A pinned archive with another digest fails it.
 #
-# The artifacts are read with a short-lived token of a read-only GitHub App installed on the host repository (it needs
-# `Actions: Read-only` there; variable SOS_READ_APP_ID, secret SOS_READ_APP_PRIVATE_KEY); without them (a fork's pull
-# request) the trial is skipped too.
+# The host repository (owner/name) is the variable SOS_HOST_REPOSITORY. Its artifacts are read with a short-lived token
+# of a read-only GitHub App installed on it (it needs `Actions: Read-only` there; variable SOS_READ_APP_ID, secret
+# SOS_READ_APP_PRIVATE_KEY); without them (a fork's pull request, before the setup) the trial is skipped too.
 name: Host trial
 
 on:
@@ -21,12 +21,12 @@ permissions:
 
 env:
   # the host repository (owner/name): the App token is asked for it alone
-  SCHOOL_OS_HOST_REPOSITORY: sitya/digiszter
+  SCHOOL_OS_HOST_REPOSITORY: ${{ vars.SOS_HOST_REPOSITORY }}
 
 jobs:
   # the pin, and its artifact still there: otherwise the host job is skipped, not failed
   pin:
-    if: vars.SOS_READ_APP_ID != ''
+    if: vars.SOS_READ_APP_ID != '' && vars.SOS_HOST_REPOSITORY != ''
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     outputs:
@@ -39,7 +39,7 @@ jobs:
           persist-credentials: false
       - id: file
         run: |
-          [[ "$SCHOOL_OS_HOST_REPOSITORY" =~ ^([A-Za-z0-9-]+)/([A-Za-z0-9._-]+)$ ]] || { echo 'SCHOOL_OS_HOST_REPOSITORY: owner/name'; exit 1; }
+          [[ "$SCHOOL_OS_HOST_REPOSITORY" =~ ^([A-Za-z0-9-]+)/([A-Za-z0-9._-]+)$ ]] || { echo 'SOS_HOST_REPOSITORY: owner/name'; exit 1; }
           { echo "owner=${BASH_REMATCH[1]}"; echo "name=${BASH_REMATCH[2]}"; } >> "$GITHUB_OUTPUT"
           line="$(grep -svE '^\s*(#|$)' .github/host-artifact || :)"
           if [ -z "$line" ]; then
@@ -93,7 +93,7 @@ jobs:
           persist-credentials: false
       - id: host
         run: |
-          [[ "$SCHOOL_OS_HOST_REPOSITORY" =~ ^([A-Za-z0-9-]+)/([A-Za-z0-9._-]+)$ ]] || { echo 'SCHOOL_OS_HOST_REPOSITORY: owner/name'; exit 1; }
+          [[ "$SCHOOL_OS_HOST_REPOSITORY" =~ ^([A-Za-z0-9-]+)/([A-Za-z0-9._-]+)$ ]] || { echo 'SOS_HOST_REPOSITORY: owner/name'; exit 1; }
           { echo "owner=${BASH_REMATCH[1]}"; echo "name=${BASH_REMATCH[2]}"; } >> "$GITHUB_OUTPUT"
       - uses: actions/create-github-app-token@64ab729a6294000f5aa4a4bc0b73d1f32bc45510 # v3.3.0
         id: token

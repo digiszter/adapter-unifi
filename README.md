@@ -96,9 +96,12 @@ installed by Composer into a real School OS host, the host's WiFi job and its Wi
 with the host's outbound port, its endpoint allowlist, the certificate pin and the secret. The host is a pinned host
 artifact (`.github/host-artifact`: the archive's sha256 and the host commit), downloaded from the host repository's
 Actions artifacts and checked against the pin before anything in it runs (`bin/fetch-host.sh get`); a newer host never
-turns this repository red unnoticed. It is never a gate: without a pin, or once the pinned artifact is gone (they are
-kept for 90 days), it is skipped with a notice, and neither a merge nor a release waits for it. Move the pin on purpose
-(`bin/fetch-host.sh pin` prints the newest one), together with the compatibility table. `bin/host-trial.sh` installs the package from
+turns this repository red unnoticed. The host repository is the repository variable `SOS_HOST_REPOSITORY` (owner/name),
+read with the read-only GitHub App's short-lived token (variable `SOS_READ_APP_ID`, secret `SOS_READ_APP_PRIVATE_KEY`).
+It is never a gate: without these, without a pin, or once the pinned artifact is gone (they are kept for 90 days), it
+is skipped with a notice, and neither a merge nor a release waits for it. Pin a tested host that has the WiFi control
+function (`bin/fetch-host.sh pin` prints the newest one; check its `host.json`), on purpose and together with the
+compatibility table. `bin/host-trial.sh` installs the package from
 the checkout, switches it on, runs the host tests (`bin/host-integration.sh`) and removes it again. The sample controller
 (`host-trial/mock-server.php`, the same `MockController` over TLS with a self-signed certificate) listens on a private
 address, as School OS never calls a loopback one. The steps: the binding accepted, the first round (three room networks
@@ -108,7 +111,7 @@ override, no write), and a foreign pin (refused after the handshake, before any 
 settings and database as in the workflow:
 
 ```sh
-bin/fetch-host.sh get .github/host-artifact /tmp/host      # GH_TOKEN: may read the host repository's Actions artifacts
+bin/fetch-host.sh get .github/host-artifact /tmp/host      # SCHOOL_OS_HOST_REPOSITORY: owner/name; GH_TOKEN: may read its Actions artifacts
 php host-trial/mock-server.php . /tmp/mock <private address> 8443 &   # an address of the machine, not a loopback one
 MOCK_ADDRESS=<private address>:8443 MOCK_SHARED=/tmp/mock bin/host-trial.sh /tmp/host -- "$PWD/bin/host-integration.sh" .
 ```
