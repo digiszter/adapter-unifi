@@ -1,0 +1,4 @@
+# The School OS host of the host trial (.github/workflows/host-trial.yml): moved on purpose, bin/fetch-host.sh pin
+# prints the newest host artifact and its host.json (tested_by: the full CI run of the host that tested it, or none).
+# host: 0fdbb71617b8 tested by a full CI run of the host, module API 2.1.0
+9a8fe0bac45664db7f0627ec899451d78e6f03377c598bdd0136d70645a96121  school-os-host-0fdbb71617b8572df5358096df529f5a024813cf.tar.gz
