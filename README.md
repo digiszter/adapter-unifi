@@ -81,20 +81,37 @@ own WiFi writer takes over again where it is configured.
 |---|---|---|
 | 0.1 | 1.0 | 2.1 |
 
-Until the module API's 2.1 release, `candidates/` holds the pinned release candidates of `school-os/module-api` and
-`school-os/module-testkit` (their checksums: `candidates/SHA256SUMS`, and the zips' SHA-1 in `composer.json`).
+The module API (`school-os/module-api`) and its test kit (`school-os/module-testkit`, a development dependency only) come
+from their release repositories (`composer.json`, `repositories`), locked in `composer.lock`. A new release of them
+changes nothing here by itself: they are raised by hand, together with this table.
 
 ## Development
 
-`./ci.sh` runs the whole check: the candidates' checksums, the Composer install, PHPUnit, PHPStan at its strictest and
-the module boundary. The tests run against a sample controller in memory (`tests/Support/MockController.php`); no
-real controller is needed.
+`./ci.sh` runs the whole check: the Composer install from the lock, PHPUnit, PHPStan at its strictest and the module
+boundary. The tests run against a sample controller in memory (`tests/Support/MockController.php`); no real controller
+is needed, nor School OS's source.
 
 ## Releases
 
 A merged pull request that bumps `version` in `composer.json` and dates its `CHANGELOG.md` entry
-(`## X.Y.Z (YYYY-MM-DD)`; an `(unreleased)` entry is not released) is released by
-`.github/workflows/release.yml`: tag `vX.Y.Z` and a GitHub Release with the package and its `SHA256SUMS`.
+(`## X.Y.Z (YYYY-MM-DD)`; an `(unreleased)` entry is not released) is released by `.github/workflows/release.yml`: the
+check once more, the package (`adapter-unifi-X.Y.Z.zip`, without the development files) installed into an empty
+project, the tag `vX.Y.Z` and a GitHub Release with the zip and its `SHA256SUMS`. A version is released once and never
+replaced; a failed run is completed by running it again.
+
+Install a release with Composer, from the tag:
+
+```json
+{
+    "repositories": [
+        {"type": "vcs", "url": "https://github.com/digiszter/adapter-unifi"},
+        {"type": "vcs", "url": "https://github.com/digiszter/module-api"}
+    ],
+    "require": {"digiszter/adapter-unifi": "^0.1"}
+}
+```
+
+or from the release's zip, checked first (`sha256sum -c SHA256SUMS`), as an `artifact` repository.
 
 ## License
 
