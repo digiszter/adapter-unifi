@@ -1,8 +1,10 @@
 # A release is made by a push to main whose composer.json version has no GitHub Release yet: a merged pull request that
-# bumps "version" and dates its CHANGELOG.md entry (`## X.Y.Z (YYYY-MM-DD)`). The run checks once more (./ci.sh), creates
-# the tag vX.Y.Z on that commit and publishes the GitHub Release with the package (git archive) and its SHA256SUMS. A
-# version is released once and never replaced: a run whose version already has a release, or whose entry is still
-# `(unreleased)`, does nothing.
+# bumps "version" and dates its CHANGELOG.md entry (`## X.Y.Z (YYYY-MM-DD)`). The run checks once more (./ci.sh), builds
+# the package (git archive, without the files .gitattributes marks export-ignore) and its SHA256SUMS, installs that zip
+# into an empty Composer project, creates the tag vX.Y.Z on that commit with the run's own token (a tag made so starts
+# no new run) and publishes the GitHub Release with the zip and SHA256SUMS. A version is released once and never
+# replaced: a run whose version already has a release, or whose entry is still `(unreleased)`, does nothing; a tag of
+# that version on another commit fails the run; a run that failed after tagging is completed by a rerun.
 name: release
 
 on:
@@ -23,6 +25,8 @@ jobs:
       cancel-in-progress: false
     env:
       GH_TOKEN: ${{ github.token }}
+      # Composer reads the release repositories through GitHub's API with the run's own token, not anonymously
+      COMPOSER_AUTH: '{"github-oauth": {"github.com": "${{ github.token }}"}}'
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -47,17 +51,60 @@ jobs:
         uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # 2.40.0
         with:
           php-version: '8.3'
+          extensions: zip
           coverage: none
           tools: composer:v2
       - if: steps.plan.outputs.go == 'yes'
         run: ./ci.sh
-      - if: steps.plan.outputs.go == 'yes'
-        name: tag and release
+      - name: the package
+        if: steps.plan.outputs.go == 'yes'
         env:
           VERSION: ${{ steps.plan.outputs.version }}
         run: |
           mkdir dist
           git archive --format=zip --prefix="adapter-unifi-$VERSION/" -o "dist/adapter-unifi-$VERSION.zip" "$GITHUB_SHA"
           (cd dist && sha256sum ./*.zip > SHA256SUMS)
-          notes=$(awk -v v="## $VERSION " 'index($0, v) == 1 {on = 1; next} /^## / {on = 0} on' CHANGELOG.md)
-          gh release create "v$VERSION" --target "$GITHUB_SHA" --title "v$VERSION" --notes "$notes" dist/*
+          cat dist/SHA256SUMS
+      # the zip as a consumer gets it: an empty project, the module API from its release repository
+      - name: the package installs
+        if: steps.plan.outputs.go == 'yes'
+        env:
+          VERSION: ${{ steps.plan.outputs.version }}
+        run: |
+          consumer="$RUNNER_TEMP/consumer"
+          mkdir "$consumer"
+          jq -n --arg dist "$PWD/dist" '{repositories: [{type: "artifact", url: $dist},
+            {type: "vcs", url: "https://github.com/digiszter/module-api"}], "minimum-stability": "stable"}' > "$consumer/composer.json"
+          cd "$consumer"
+          composer require "digiszter/adapter-unifi:$VERSION" --no-interaction --no-progress
+          php -r 'require "vendor/autoload.php"; exit(class_exists(SchoolOsAdapter\Unifi\UnifiModule::class) ? 0 : 1);'
+      # Only now, as a release tag can be neither moved nor deleted: a failed check leaves no tag behind. A tag of this
+      # version on this commit (by a run that failed after tagging) is used as it is.
+      - name: tag the commit
+        if: steps.plan.outputs.go == 'yes'
+        env:
+          TAG: v${{ steps.plan.outputs.version }}
+        run: |
+          api="$GITHUB_API_URL/repos/$GITHUB_REPOSITORY"
+          code=$(curl -sS -o /dev/null -w '%{http_code}' -X POST -H "Authorization: Bearer $GH_TOKEN" \
+            -d "{\"ref\":\"refs/tags/$TAG\",\"sha\":\"$GITHUB_SHA\"}" "$api/git/refs")
+          case $code in
+            201) echo "tagged $GITHUB_SHA as $TAG" ;;
+            422) echo "$TAG exists" ;;
+            *) echo "creating $TAG: HTTP $code"; exit 1 ;;
+          esac
+          ref=$(curl -fsS -H "Authorization: Bearer $GH_TOKEN" "$api/git/ref/tags/$TAG")
+          sha=$(printf '%s' "$ref" | jq -r .object.sha)
+          if [ "$(printf '%s' "$ref" | jq -r .object.type)" = tag ]; then
+            sha=$(curl -fsS -H "Authorization: Bearer $GH_TOKEN" "$api/git/tags/$sha" | jq -r .object.sha)
+          fi
+          [ "$sha" = "$GITHUB_SHA" ] || { echo "$TAG is on $sha, not on $GITHUB_SHA"; exit 1; }
+      - name: publish the release
+        if: steps.plan.outputs.go == 'yes'
+        env:
+          VERSION: ${{ steps.plan.outputs.version }}
+        run: |
+          awk -v v="$VERSION" '/^## / { on = ($2 == v); next } on' CHANGELOG.md > "$RUNNER_TEMP/notes.md"
+          [ -s "$RUNNER_TEMP/notes.md" ] || { echo "CHANGELOG.md has no entry for $VERSION"; exit 1; }
+          gh release create "v$VERSION" --verify-tag --title "v$VERSION" --notes-file "$RUNNER_TEMP/notes.md" \
+            "dist/adapter-unifi-$VERSION.zip" dist/SHA256SUMS
