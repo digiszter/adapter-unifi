@@ -2,8 +2,13 @@
     "name": "digiszter/adapter-unifi",
     "description": "The UniFi Network adapter of School OS's core.wifi function: room network schedules, broadcast state and join codes.",
     "type": "school-os-module",
-    "version": "0.1.0",
+    "version": "0.1.1",
     "license": "Apache-2.0",
+    "homepage": "https://github.com/digiszter/adapter-unifi",
+    "support": {
+        "issues": "https://github.com/digiszter/adapter-unifi/issues",
+        "source": "https://github.com/digiszter/adapter-unifi"
+    },
     "keywords": [
         "school-os",
         "school-os-module",
