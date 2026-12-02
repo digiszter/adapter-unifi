@@ -96,9 +96,9 @@ installed by Composer into a real School OS host, the host's WiFi job and its Wi
 with the host's outbound port, its endpoint allowlist, the certificate pin and the secret. The host is a pinned host
 artifact (`.github/host-artifact`: the archive's sha256 and the host commit), downloaded from the host repository's
 Actions artifacts and checked against the pin before anything in it runs (`bin/fetch-host.sh get`); a newer host never
-turns this repository red unnoticed. The host repository is the repository variable `SOS_HOST_REPOSITORY` (owner/name),
-read with the read-only GitHub App's short-lived token (variable `SOS_READ_APP_ID`, secret `SOS_READ_APP_PRIVATE_KEY`).
-It is never a gate: without these, without a pin, or once the pinned artifact is gone (they are kept for 90 days), it
+turns this repository red unnoticed. It is read with short-lived tokens of a read-only GitHub App (variable
+`SOS_READ_APP_ID`, secret `SOS_READ_APP_PRIVATE_KEY`): the host repository is the one among the App's installations that
+holds the pinned artifact. It is never a gate: without these, without a pin, or once the pinned artifact is gone (they are kept for 90 days), it
 is skipped with a notice, and neither a merge nor a release waits for it. Pin a tested host that has the WiFi control
 function (`bin/fetch-host.sh pin` prints the newest one; check its `host.json`), on purpose and together with the
 compatibility table. `bin/host-trial.sh` installs the package from

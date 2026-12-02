@@ -6,9 +6,10 @@
 # skipped with a notice, not failed; neither a merge nor a release waits for it. A newer host never turns it red: the
 # pin is moved on purpose (bin/fetch-host.sh pin). A pinned archive with another digest fails it.
 #
-# The host repository (owner/name) is the variable SOS_HOST_REPOSITORY. Its artifacts are read with a short-lived token
-# of a read-only GitHub App installed on it (it needs `Actions: Read-only` there; variable SOS_READ_APP_ID, secret
-# SOS_READ_APP_PRIVATE_KEY); without them (a fork's pull request, before the setup) the trial is skipped too.
+# The artifacts are read with short-lived tokens of a read-only GitHub App (variable SOS_READ_APP_ID, secret
+# SOS_READ_APP_PRIVATE_KEY) installed on the host repository with `Actions: Read-only`; without them (a fork's pull
+# request, before the setup) the trial is skipped too. The host repository is not named here: it is the repository
+# among the App's installations that holds the pinned artifact.
 name: Host trial
 
 on:
@@ -19,18 +20,15 @@ on:
 permissions:
   contents: read
 
-env:
-  # the host repository (owner/name): the App token is asked for it alone
-  SCHOOL_OS_HOST_REPOSITORY: ${{ vars.SOS_HOST_REPOSITORY }}
-
 jobs:
-  # the pin, and its artifact still there: otherwise the host job is skipped, not failed
+  # the pin, and the host repository that holds its artifact: otherwise the host job is skipped, not failed
   pin:
-    if: vars.SOS_READ_APP_ID != '' && vars.SOS_HOST_REPOSITORY != ''
+    if: vars.SOS_READ_APP_ID != ''
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     outputs:
       run: ${{ steps.artifact.outputs.run || steps.file.outputs.run }}
+      repository: ${{ steps.artifact.outputs.repository }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -39,8 +37,6 @@ jobs:
           persist-credentials: false
       - id: file
         run: |
-          [[ "$SCHOOL_OS_HOST_REPOSITORY" =~ ^([A-Za-z0-9-]+)/([A-Za-z0-9._-]+)$ ]] || { echo 'SOS_HOST_REPOSITORY: owner/name'; exit 1; }
-          { echo "owner=${BASH_REMATCH[1]}"; echo "name=${BASH_REMATCH[2]}"; } >> "$GITHUB_OUTPUT"
           line="$(grep -svE '^\s*(#|$)' .github/host-artifact || :)"
           if [ -z "$line" ]; then
             echo '::notice::No host artifact is pinned (.github/host-artifact): the host trial is skipped.'
@@ -50,30 +46,35 @@ jobs:
           [[ "$line" =~ ^[0-9a-f]{64}\ \ (school-os-host-[0-9a-f]{40})\.tar\.gz$ ]] \
             || { echo '.github/host-artifact: one line "<sha256>  school-os-host-<commit>.tar.gz"'; exit 1; }
           echo "artifact=${BASH_REMATCH[1]}" >> "$GITHUB_OUTPUT"
-      - uses: actions/create-github-app-token@64ab729a6294000f5aa4a4bc0b73d1f32bc45510 # v3.3.0
-        if: steps.file.outputs.artifact != ''
-        id: token
-        with:
-          app-id: ${{ vars.SOS_READ_APP_ID }}
-          private-key: ${{ secrets.SOS_READ_APP_PRIVATE_KEY }}
-          owner: ${{ steps.file.outputs.owner }}
-          repositories: ${{ steps.file.outputs.name }}
-          permission-actions: read
+      # every installation of the App, with a token that may read Actions artifacts: the first repository with the
+      # pinned artifact is the host
       - id: artifact
         if: steps.file.outputs.artifact != ''
         env:
-          GH_TOKEN: ${{ steps.token.outputs.token }}
+          APP_ID: ${{ vars.SOS_READ_APP_ID }}
+          APP_KEY: ${{ secrets.SOS_READ_APP_PRIVATE_KEY }}
           ARTIFACT: ${{ steps.file.outputs.artifact }}
         run: |
-          have="$(curl -fsS -H "Authorization: Bearer $GH_TOKEN" -H 'Accept: application/vnd.github+json' \
-            "$GITHUB_API_URL/repos/$SCHOOL_OS_HOST_REPOSITORY/actions/artifacts?name=$ARTIFACT&per_page=100" \
-            | jq '[.artifacts[] | select(.expired | not)] | length')"
-          if [ "$have" = 0 ]; then
-            echo "::warning::The pinned host artifact $ARTIFACT is no longer there: the host trial is skipped. Move the pin (bin/fetch-host.sh pin)."
-            echo run=no >> "$GITHUB_OUTPUT"
-          else
-            echo run=yes >> "$GITHUB_OUTPUT"
-          fi
+          b64() { openssl base64 -A | tr '+/' '-_' | tr -d '='; }
+          now=$(date +%s)
+          unsigned="$(printf '{"alg":"RS256","typ":"JWT"}' | b64).$(printf '{"iat":%d,"exp":%d,"iss":"%s"}' $((now - 60)) $((now + 540)) "$APP_ID" | b64)"
+          jwt="$unsigned.$(printf '%s' "$unsigned" | openssl dgst -sha256 -sign <(printf '%s\n' "$APP_KEY") -binary | b64)"
+          api() { curl -fsS -H 'Accept: application/vnd.github+json' -H "Authorization: Bearer $1" "${@:2}"; }
+          for installation in $(api "$jwt" "$GITHUB_API_URL/app/installations?per_page=100" | jq -r '.[].id'); do
+            token="$(api "$jwt" -X POST -d '{"permissions":{"actions":"read"}}' \
+              "$GITHUB_API_URL/app/installations/$installation/access_tokens" | jq -r .token)"
+            echo "::add-mask::$token"
+            for repository in $(api "$token" "$GITHUB_API_URL/installation/repositories?per_page=100" | jq -r '.repositories[].full_name'); do
+              have="$(api "$token" "$GITHUB_API_URL/repos/$repository/actions/artifacts?name=$ARTIFACT&per_page=100" \
+                | jq '[.artifacts[] | select(.expired | not)] | length')"
+              if [ "$have" != 0 ]; then
+                { echo run=yes; echo "repository=$repository"; } >> "$GITHUB_OUTPUT"
+                exit 0
+              fi
+            done
+          done
+          echo "::warning::The pinned host artifact $ARTIFACT is not there (expired, or never made): the host trial is skipped. Move the pin (bin/fetch-host.sh pin)."
+          echo run=no >> "$GITHUB_OUTPUT"
 
   host:
     needs: pin
@@ -83,6 +84,8 @@ jobs:
     env:
       DIGISZTER_ETC: ${{ github.workspace }}/.host-etc
       DIGISZTER_DISPOSABLE_DB: '1'
+      # the host repository (owner/name) the pin job found: the App token is asked for it alone
+      SCHOOL_OS_HOST_REPOSITORY: ${{ needs.pin.outputs.repository }}
       # School OS never calls a loopback address: the sample controller gets a private one
       MOCK_ADDRESS: 10.200.0.1:8443
       MOCK_SHARED: ${{ github.workspace }}/.host-mock
@@ -93,7 +96,7 @@ jobs:
           persist-credentials: false
       - id: host
         run: |
-          [[ "$SCHOOL_OS_HOST_REPOSITORY" =~ ^([A-Za-z0-9-]+)/([A-Za-z0-9._-]+)$ ]] || { echo 'SOS_HOST_REPOSITORY: owner/name'; exit 1; }
+          [[ "$SCHOOL_OS_HOST_REPOSITORY" =~ ^([A-Za-z0-9-]+)/([A-Za-z0-9._-]+)$ ]] || { echo "the host repository: $SCHOOL_OS_HOST_REPOSITORY"; exit 1; }
           { echo "owner=${BASH_REMATCH[1]}"; echo "name=${BASH_REMATCH[2]}"; } >> "$GITHUB_OUTPUT"
       - uses: actions/create-github-app-token@64ab729a6294000f5aa4a4bc0b73d1f32bc45510 # v3.3.0
         id: token
