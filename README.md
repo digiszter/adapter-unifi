@@ -79,7 +79,8 @@ own WiFi writer takes over again where it is configured.
 
 | adapter-unifi | core.wifi | module API |
 |---|---|---|
-| 0.1 | 1.0 | 2.1 |
+| 0.1.0 | 1.0 | 2.1 |
+| 0.1.1 | 1.0 | 2.1–2.2 (tested on 2.2.0) |
 
 The module API (`school-os/module-api`) and its test kit (`school-os/module-testkit`, a development dependency only) come
 from their release repositories (`composer.json`, `repositories`), locked in `composer.lock`. A new release of them

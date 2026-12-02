@@ -4,7 +4,7 @@
         "Read more about it at https://getcomposer.org/doc/01-basic-usage.md#installing-dependencies",
         "This file is @generated automatically"
     ],
-    "content-hash": "2dcf9278b23b98de0af711443a9c8a5a",
+    "content-hash": "b8e1333a8eb338a8a1086ff9e5253980",
     "packages": [
         {
             "name": "psr/clock",
@@ -219,16 +219,16 @@
         },
         {
             "name": "school-os/module-api",
-            "version": "2.1.0",
+            "version": "2.2.0",
             "source": {
                 "type": "git",
                 "url": "https://github.com/digiszter/module-api.git",
-                "reference": "09ffe879832ee8e19200c2df3506c9e761a0db42"
+                "reference": "866ca65f641611e70481580e4fa82b2e8807941d"
             },
             "dist": {
                 "type": "zip",
-                "url": "https://api.github.com/repos/digiszter/module-api/zipball/09ffe879832ee8e19200c2df3506c9e761a0db42",
-                "reference": "09ffe879832ee8e19200c2df3506c9e761a0db42",
+                "url": "https://api.github.com/repos/digiszter/module-api/zipball/866ca65f641611e70481580e4fa82b2e8807941d",
+                "reference": "866ca65f641611e70481580e4fa82b2e8807941d",
                 "shasum": ""
             },
             "require": {
@@ -263,9 +263,9 @@
                 "school-os"
             ],
             "support": {
-                "source": "https://github.com/digiszter/module-api/tree/2.1.0"
+                "source": "https://github.com/digiszter/module-api/tree/2.2.0"
             },
-            "time": "2026-12-01T10:58:57+00:00"
+            "time": "2026-12-02T08:43:53+00:00"
         }
     ],
     "packages-dev": [
@@ -1243,16 +1243,16 @@
         },
         {
             "name": "school-os/module-testkit",
-            "version": "2.1.0",
+            "version": "2.2.0",
             "source": {
                 "type": "git",
                 "url": "https://github.com/digiszter/module-testkit.git",
-                "reference": "697378effd6c21cf23f699292197939efa0bb2c3"
+                "reference": "d7c7691e3ab5df5cde20646f3476722c0ac5eda0"
             },
             "dist": {
                 "type": "zip",
-                "url": "https://api.github.com/repos/digiszter/module-testkit/zipball/697378effd6c21cf23f699292197939efa0bb2c3",
-                "reference": "697378effd6c21cf23f699292197939efa0bb2c3",
+                "url": "https://api.github.com/repos/digiszter/module-testkit/zipball/d7c7691e3ab5df5cde20646f3476722c0ac5eda0",
+                "reference": "d7c7691e3ab5df5cde20646f3476722c0ac5eda0",
                 "shasum": ""
             },
             "require": {
@@ -1262,7 +1262,7 @@
                 "psr/clock": "^1.0",
                 "psr/http-message": "^1.1 || ^2.0",
                 "psr/log": "^2.0 || ^3.0",
-                "school-os/module-api": "^2.1"
+                "school-os/module-api": "^2.2"
             },
             "require-dev": {
                 "phpstan/phpstan": "^2.1",
@@ -1292,9 +1292,9 @@
                 "testing"
             ],
             "support": {
-                "source": "https://github.com/digiszter/module-testkit/tree/2.1.0"
+                "source": "https://github.com/digiszter/module-testkit/tree/2.2.0"
             },
-            "time": "2026-12-01T10:58:57+00:00"
+            "time": "2026-12-02T08:43:53+00:00"
         },
         {
             "name": "sebastian/cli-parser",
