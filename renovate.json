@@ -17,7 +17,7 @@
   "rebaseWhen": "conflicted",
   "packageRules": [
     {
-      "description": "The module API and its test kit are raised by hand, with the compatibility table: a new API release alone changes nothing here. The PHP floor too.",
+      "description": "The module API and its test kit are raised by hand: a new API release alone changes nothing here, and the lock is never released. The PHP floor too.",
       "matchManagers": [
         "composer"
       ],
