@@ -75,7 +75,7 @@ switch ($argv[1]) {
         $expect(str_contains((string) ($row['uzenet'] ?? ''), 'permanent'), 'the job\'s error says permanent');
         break;
     case 'screens':
-        // the Tantermi and Vendég WiFi screens' reader: the stored report, the password live through the adapter
+        // the room and guest WiFi screens' reader: the stored report, the password live through the adapter
         $reader = WifiReaders::configured($db);
         $expect($reader instanceof PortWifiReader, 'the screens read through the binding: '.$reader::class);
         $expect(array_column($reader->networks(true), 'terem', 'nev') === ['Sample-101' => '101', 'Sample-102' => '102', 'Sample-103' => '103'], 'the room networks with their rooms');
