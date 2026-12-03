@@ -51,9 +51,9 @@ final class WlanSchedule
 
     /**
      * The blocking entries to write for the on-windows (their complement), ONE PER DAY: an entry never spans midnight.
-     * The controller accepts and stores an entry spanning several days, but the access points did not keep a hole
-     * opened behind it (measured on a room network); split by day, they do. No window = off all week (seven whole-day
-     * entries); the whole week on = no entry.
+     * The controller accepts and stores an entry spanning several days, but the access points do not keep a hole open
+     * behind such an entry; split by day, they do. No window = off all week (seven whole-day entries); the whole week
+     * on = no entry.
      *
      * @param list<array{0:int,1:int}> $windows [start, end) in minutes of the week
      * @return list<array{name:string,start_days_of_week:list<string>,start_hour:int,start_minute:int,duration_minutes:int}>
