@@ -1,13 +1,11 @@
 # Changelog
 
-## 0.1.1 (2026-12-02)
+Nothing here is written by hand. The release workflow (`.github/workflows/release.yml`) writes each version's entry
+from the commits it releases, as the notes of the repository's GitHub release of that version, next to its package and
+`SHA256SUMS`: the releases are the changelog, 0.1.0 and 0.1.1 included. No version is written into the repository
+either: a release's version is its tag (README.md, Releases).
 
-- Tested on the released module API 2.2.0 and its test kit (the lock, raised by hand; the requirement stays `^2.1`),
-  and the compatibility table says so. No change in behaviour.
-- The package names its homepage and issue tracker (`composer.json`, `homepage` and `support`).
+## 0.0.0 (the working copy)
 
-## 0.1.0 (2026-12-02)
-
-- The `unifi_network.wifi` provider of `core.wifi` 1.0: report, apply and passwords on a UniFi Network controller.
-- Built and tested on the released module API 2.1 and its test kit.
-- Released by its own workflow: the package zip, its `SHA256SUMS`, installed into an empty project before the tag.
+The host trial (`bin/host-trial.sh`) installs the working copy under the version of this heading: a working copy is
+not a release.
