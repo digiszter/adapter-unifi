@@ -314,7 +314,8 @@ final class ReleaseTest extends TestCase
     private function plan(?array $released = null, array $more = []): array
     {
         if ($released === null) {
-            $released = array_values(preg_grep('/^v?\d+\.\d+\.\d+$/', explode("\n", $this->exec(['git', 'tag', '--list'])['out'])) ?: []);
+            $released = array_values(array_filter(explode("\n", $this->exec(['git', 'tag', '--list'])['out']),
+                static fn (string $tag): bool => preg_match('/^v?\d+\.\d+\.\d+$/', $tag) === 1));
         }
         $releases = "$this->repo/.git/releases.json";
         file_put_contents($releases, json_encode(array_map(
