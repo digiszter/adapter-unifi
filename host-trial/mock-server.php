@@ -22,9 +22,9 @@ $der = base64_decode(preg_replace('/-----[^-]+-----|\s/', '', $public), true);
 file_put_contents($shared.'/pin', 'sha256//'.base64_encode(hash('sha256', $der, true)));
 
 $controller = new MockController([
-    MockController::wlan('w101', 'Sample-101', false, WlanSchedule::offEntries([])),
-    MockController::wlan('w102', 'Sample-102', true, []),
-    MockController::wlan('w103', 'Sample-103', true, WlanSchedule::offEntries([[480, 540]])),
+    MockController::wlan('w901', 'Sample-901', false, WlanSchedule::offEntries([])),
+    MockController::wlan('w902', 'Sample-902', true, []),
+    MockController::wlan('w903', 'Sample-903', true, WlanSchedule::offEntries([[480, 540]])),
     MockController::wlan('wguest', 'Sample-guest', true, [], 'guest-passphrase'),
     MockController::wlan('wstaff', 'Sample-staff', true, [], 'staff-passphrase'),
 ]);

@@ -1,17 +1,17 @@
 #!/usr/bin/env bash
-# The adapter's host tests, run by bin/host-trial.sh in a School OS host with this package installed and switched on:
-# the host's WiFi job and its WiFi screens' reader against the sample controller (host-trial/mock-server.php) over TLS
-# with the binding's pin and secret.
-#   MOCK_ADDRESS=10.200.0.1:8443 MOCK_SHARED=<the controller's directory> \
-#       bin/host-trial.sh <host directory> -- "$PWD/bin/host-integration.sh" .
-# DIGISZTER_CONFIG and DIGISZTER_SECRETS_DIR name the host's settings (the secrets directory is written: the API key).
-# Exit code 0: every step passed. It changes the host's database.
+# The adapter's host tests, run by bin/host-trial.sh in the School OS developer host (bin/dev) with this package attached
+# and switched on: the host's WiFi job and its WiFi screens' reader against the sample controller
+# (host-trial/mock-server.php) over TLS with the binding's pin and secret.
+#   MOCK_ADDRESS=<a private address>:8443 MOCK_SHARED=<the controller's directory> \
+#       bin/host-integration.sh <host directory>
+# DIGISZTER_CONFIG and DIGISZTER_SECRETS_DIR name the host's settings (the secrets are read, never written: the API key
+# goes into a copy). Exit code 0: every step passed. It changes the host's database (bin/dev reset starts afresh).
 set -uo pipefail
 adapter="$(cd "$(dirname "$0")/.." && pwd)"
 host="$(cd "${1:?usage: bin/host-integration.sh <host directory>}" && pwd)"
 : "${MOCK_ADDRESS:?}" "${MOCK_SHARED:?}" "${DIGISZTER_CONFIG:?}" "${DIGISZTER_SECRETS_DIR:?}"
 export MOCK_ADDRESS MOCK_SHARED
-cd "$host"
+cd "$host" || exit 1
 work="$(mktemp -d)"
 trap 'rm -rf "$work"' EXIT
 status=0
@@ -19,13 +19,20 @@ fail() { echo "  FAIL: $*"; status=1; }
 step() { printf '\n==== %s ====\n' "$*"; }
 check() { php "$adapter/host-trial/check.php" "$@"; }
 base="$DIGISZTER_CONFIG"
-printf 'sample-unifi-api-key\n' > "$DIGISZTER_SECRETS_DIR/unifi_api_key"
-chmod 0600 "$DIGISZTER_SECRETS_DIR/unifi_api_key"
+# the host's secrets and the sample API key, in a copy: the host's own secrets directory is read-only
+mkdir -m 0700 "$work/secrets"
+cp "$DIGISZTER_SECRETS_DIR"/* "$work/secrets/"
+printf 'sample-unifi-api-key\n' > "$work/secrets/unifi_api_key"
+chmod 0600 "$work/secrets"/*
+export DIGISZTER_SECRETS_DIR="$work/secrets"
 
 step '1. the binding'
 pin="$(cat "$MOCK_SHARED/pin")"
 overlay() {   # $1: the binding's pin, $2: writable
+    # the classroom WiFi's switch (integrations.unifi) carries the WiFi job and screens; the developer host has it off
     cat > "$work/overlay.yaml" <<YAML
+integrations:
+  unifi: {enabled: true}
 modules:
   unifi_network: {enabled: true, controller_url: 'https://${MOCK_ADDRESS}', guest_ssid: Sample-guest, writable: $2}
 adapters:
