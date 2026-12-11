@@ -150,7 +150,8 @@ result”: passed, failed, skipped (the same content passed before on the same p
 release. The version follows Semantic Versioning from the Conventional Commits subjects since that release: `type!:`
 or `BREAKING CHANGE:` breaks, `feat:` adds, anything else fixes; a changed `require` adds at least. On 0.x a break
 raises the minor and everything else the patch. The workflow builds `adapter-unifi-X.Y.Z.zip` and `SHA256SUMS`, test
-installs them, publishes the release with the tag `vX.Y.Z` and verifies it. A manual run can raise at least the minor
+installs them, publishes the release with the tag `X.Y.Z` and verifies it. The earlier releases keep their tags
+`vX.Y.Z`; they count the same (the last release, a version never made again). A manual run can raise at least the minor
 or major version (`raise`).
 
 Preview the next release:
