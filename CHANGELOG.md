@@ -7,5 +7,5 @@ either: a release's version is its tag (README.md, Releases).
 
 ## 0.0.0 (the working copy)
 
-The host trial (`bin/host-trial.sh`) installs the working copy under the version of this heading: a working copy is
-not a release.
+The developer host (`bin/dev`) attaches the working copy under the version of this heading: a working copy is not a
+release.

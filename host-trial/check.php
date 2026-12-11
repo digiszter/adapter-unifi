@@ -39,16 +39,16 @@ switch ($argv[1]) {
     case 'applied':
     case 'restored':
         $expect(array_map(static fn (string $c): string => preg_replace('/ key=\S+/', '', $c), $puts) === ($argv[1] === 'applied'
-            ? ['PUT /proxy/network/api/s/default/rest/wlanconf/w101 200', 'PUT /proxy/network/api/s/default/rest/wlanconf/w102 200', 'PUT /proxy/network/api/s/default/rest/wlanconf/w103 200']
-            : ['PUT /proxy/network/api/s/default/rest/wlanconf/w101 200']), 'the room networks written: '.count($puts));
+            ? ['PUT /proxy/network/api/s/default/rest/wlanconf/w901 200', 'PUT /proxy/network/api/s/default/rest/wlanconf/w902 200', 'PUT /proxy/network/api/s/default/rest/wlanconf/w903 200']
+            : ['PUT /proxy/network/api/s/default/rest/wlanconf/w901 200']), 'the room networks written: '.count($puts));
         $expect(array_filter($calls, static fn (string $c): bool => !str_contains($c, "key=$secret")) === [], 'every call with the binding\'s secret as X-API-KEY');
-        $expect($windows('w101') === [[0, WlanSchedule::WEEK]] && $wlans['w101']['schedule_with_duration'] === [], '101 (always): on, no schedule');
-        $expect($windows('w102') === $oneOff, '102 (one-off today): on in its window');
-        $expect($wlans['w103']['enabled'] === false, '103 (no request): switched off');
+        $expect($windows('w901') === [[0, WlanSchedule::WEEK]] && $wlans['w901']['schedule_with_duration'] === [], '901 (always): on, no schedule');
+        $expect($windows('w902') === $oneOff, '902 (one-off today): on in its window');
+        $expect($wlans['w903']['enabled'] === false, '903 (no request): switched off');
         $expect($wlans['wguest']['enabled'] && $wlans['wstaff']['enabled'] && $wlans['wguest']['schedule_with_duration'] === [], 'guest and other untouched');
-        $generations = array_unique(array_map(static fn (array $r): mixed => $r['applied_generation'], array_intersect_key($stored, ['w101' => 1, 'w102' => 1, 'w103' => 1])));
+        $generations = array_unique(array_map(static fn (array $r): mixed => $r['applied_generation'], array_intersect_key($stored, ['w901' => 1, 'w902' => 1, 'w903' => 1])));
         $expect(count($generations) === 1 && reset($generations) !== null, 'School OS stored one acknowledged generation for the three');
-        $expect(($stored['wguest']['role'] ?? '') === 'guest' && ($stored['wstaff']['role'] ?? '') === 'other' && ($stored['w102']['room'] ?? '') === '102', 'roles and rooms');
+        $expect(($stored['wguest']['role'] ?? '') === 'guest' && ($stored['wstaff']['role'] ?? '') === 'other' && ($stored['w902']['room'] ?? '') === '902', 'roles and rooms');
         break;
     case 'quiet':
         $expect($puts === [], 'no write');
@@ -57,7 +57,7 @@ switch ($argv[1]) {
     case 'byhand':
         // the mock holds its state in memory: a PUT by hand, as on the controller's own interface
         $body = json_encode(['schedule_with_duration' => WlanSchedule::offEntries([[0, 60]])]);
-        $answer = file_get_contents('https://'.getenv('MOCK_ADDRESS').'/proxy/network/api/s/default/rest/wlanconf/w101', false, stream_context_create([
+        $answer = file_get_contents('https://'.getenv('MOCK_ADDRESS').'/proxy/network/api/s/default/rest/wlanconf/w901', false, stream_context_create([
             'ssl' => ['verify_peer' => false, 'verify_peer_name' => false],
             'http' => ['method' => 'PUT', 'header' => "Content-Type: application/json\r\nX-API-KEY: by-hand\r\n", 'content' => $body],
         ]));
@@ -66,8 +66,8 @@ switch ($argv[1]) {
         break;
     case 'readonly':
         $expect($puts === [], 'no write');
-        $expect(($stored['w101']['override_kind'] ?? '') === 'durable', 'a room network it may not write: durable override');
-        $expect($stored['w101']['applied_generation'] === null, 'the change by hand drops the acknowledgement');
+        $expect(($stored['w901']['override_kind'] ?? '') === 'durable', 'a room network it may not write: durable override');
+        $expect($stored['w901']['applied_generation'] === null, 'the change by hand drops the acknowledgement');
         break;
     case 'lastError':
         $row = $db->fetch("SELECT eredmeny, uzenet FROM utemezett_feladatok WHERE nev = 'wifi-vezerles'") ?: [];
@@ -78,9 +78,9 @@ switch ($argv[1]) {
         // the room and guest WiFi screens' reader: the stored report, the password live through the adapter
         $reader = WifiReaders::configured($db);
         $expect($reader instanceof PortWifiReader, 'the screens read through the binding: '.$reader::class);
-        $expect(array_column($reader->networks(true), 'terem', 'nev') === ['Sample-101' => '101', 'Sample-102' => '102', 'Sample-103' => '103'], 'the room networks with their rooms');
-        $expect($reader->roomNetwork('102') === 'Sample-102' && WifiReaders::guestNetwork($db) === 'Sample-guest', 'a room\'s network and the guest network');
-        $expect($reader->password('Sample-guest') === 'guest-passphrase' && $reader->password('Sample-101') === 'sample-passphrase', 'the passwords for the QR codes');
+        $expect(array_column($reader->networks(true), 'terem', 'nev') === ['Sample-901' => '901', 'Sample-902' => '902', 'Sample-903' => '903'], 'the room networks with their rooms');
+        $expect($reader->roomNetwork('902') === 'Sample-902' && WifiReaders::guestNetwork($db) === 'Sample-guest', 'a room\'s network and the guest network');
+        $expect($reader->password('Sample-guest') === 'guest-passphrase' && $reader->password('Sample-901') === 'sample-passphrase', 'the passwords for the QR codes');
         $expect($reader->password('Sample-staff') === '', 'no password of another network');
         break;
 }

@@ -107,23 +107,41 @@ nor the School OS source is needed. It needs PHP 8.3 or later and Composer 2. Af
 The module API and its test kit are locked in `composer.lock` and raised by hand. `bin/release.php`,
 `bin/phpstan-release.neon` and `tests/ReleaseTest.php` come from the module template and are kept unchanged.
 
-### Host trial
+### Developer host
 
-`.github/workflows/host-trial.yml` installs the package into a real School OS host and runs the host's WiFi job and
-WiFi screens against a sample controller over TLS (`host-trial/mock-server.php`). The host is the archive pinned in
-`.github/host-artifact`, downloaded and checked against the pin by `bin/fetch-host.sh`. It needs a read-only GitHub App
-(variable `SOS_READ_APP_ID`, secret `SOS_READ_APP_PRIVATE_KEY`); without it, or without the pinned artifact, the trial
-is reported as not available. It is not a required check. `bin/fetch-host.sh pin` prints the newest host artifact's pin
-line.
-
-By hand, with the host's settings and database set up as in the workflow:
+`bin/dev` runs a local School OS with a synthetic sample school and this working copy attached live (a Composer path
+package with a symlink: an edit is live): the public School OS development image that `dev/host.lock` pins by digest.
+It needs Docker with Compose v2; the image is pulled anonymously (no login, secret or access to School OS's source).
 
 ```sh
-bin/fetch-host.sh get .github/host-artifact "$TMPDIR/host"   # needs SCHOOL_OS_HOST_REPOSITORY and GH_TOKEN
-php host-trial/mock-server.php . "$TMPDIR/mock" <private address> 8443 &   # not a loopback address
-MOCK_ADDRESS=<private address>:8443 MOCK_SHARED="$TMPDIR/mock" \
-  bin/host-trial.sh "$TMPDIR/host" -- "$PWD/bin/host-integration.sh" .
+bin/dev up        # start; prints the addresses and the sample users (DEV user switcher in the header)
+bin/dev check     # the module API of the image against composer.json's, and the host's module check
+bin/dev shell     # a shell in the host
+bin/dev down      # stop (bin/dev reset: a fresh database)
 ```
+
+`bin/dev help` lists the rest. `.dev/env` sets other ports or another project name (`DEV_HOST_PORT_WEB=…`,
+`DEV_HOST_PROJECT=…`).
+
+The School OS release: `tools/school_os.py` (Python 3) reads the registry anonymously. `releases` lists them, `pin`
+pins the newest stable one (`--fast`: the newest fast or stable one; `IMAGE:VERSION`: that one), `check` checks the
+pin. When School OS's source repository moves to another owner, its image moves with it: pin once from there
+(`tools/school_os.py pin ghcr.io/<owner>/school-os-dev:<version>`).
+
+### Host trial
+
+`bin/host-trial.sh` attaches this working copy to the developer host (`bin/dev up`, its scheduler off) and runs the
+host's WiFi job and WiFi screens' reader against a sample controller over TLS in the host (`host-trial/mock-server.php`
+on the host's private address, `bin/host-integration.sh`): report, apply, read back, a change by hand, read only and a
+wrong certificate pin. Exit code 0 passed, 1 failed, 3 no compatible host (the image has another module API than
+`composer.json` requires). It changes the developer host's database: `bin/dev reset` starts afresh.
+
+`.github/workflows/host-trial.yml` runs it on the pin when the package changes (not the documentation), and once a week
+on the newest School OS release of the channel when that is newer than the pin (the repository variable
+`SCHOOL_OS_CHANNEL`: `stable` by default, or `fast`; by hand, any release). Its result is the check run „Host trial
+result”: passed, failed, skipped (the same content passed before on the same pin: that run is named) or not available
+(no compatible School OS release yet, with the reason). It is not a required check and needs no secret. The unit tests
+(`./ci.sh`) need no host.
 
 ## Releases
 
