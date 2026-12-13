@@ -1,31 +1,30 @@
 #!/usr/bin/env bash
 # The plan of the host trial (.github/workflows/host-trial.yml): whether it runs, on which host, or why not. Its result
 # is one of four, never mixed up: passed and failed (the trial ran), skipped (nothing the trial checks changed since a
-# passed trial: that run is named; or no newer School OS release to try) and not available (no host to run on: the
-# reason and the fix are named).
+# passed trial: that run is named; a skip is no pass) and not available (no host to run on: the reason and the fix are
+# named).
 #
-#   bin/host-trial-plan.sh plan      writes state, reason, host, image to $GITHUB_OUTPUT (and says them)
+#   bin/host-trial-plan.sh plan      writes state, reason, host to $GITHUB_OUTPUT (and says them)
 #   bin/host-trial-plan.sh result STATE TRIAL_RESULT REASON HOST
-#                                    the final result: the job summary and, unless a release is tried (TRY), a check
-#                                    run "Host trial: <result>" on the commit (conclusion success, failure, skipped or
-#                                    neutral); exit 1 when it failed
+#                                    the final result: a check run "Host trial: <result>" on the commit (conclusion
+#                                    success, failure, skipped or neutral, also as conclusion= in $GITHUB_OUTPUT) and the
+#                                    job summary; exit 1 when it failed
 #
 # What the trial checks: every file of the repository but the documentation and the other workflows (IGNORE below). A
-# pull request or push runs it when such a file changed, and not when a passed trial of this workflow already ran on the
-# same content of these files (its commit's tree, through the API: the same component on the same pinned host).
-# The host: the School OS release of dev/host.lock, its public development image (pulled anonymously: no login, no
-# secret). With TRY (a scheduled or manual run), a School OS release instead of the pin: stable or fast (the newest of
-# that channel, only when it is newer than the pin) or a version; it is written into this checkout's dev/host.lock only
-# (tools/school_os.py pin). Not available when nothing is pinned, the image cannot be pulled, or its module API is not
-# the one composer.json requires (no compatible School OS release yet: the image's own check names both versions).
+# pull request runs it when such a file changed (host-trial.yml's paths-ignore is the same list), and not when a passed
+# trial of this workflow already ran on the same content of these files (its commit's tree, through the API: the same
+# component on the same pinned School OS).
+# The host: the School OS release of dev/host.lock, its public development image (pulled anonymously). Not available
+# when nothing is pinned, the image cannot be pulled, or the image's module API is not the one composer.json requires
+# (no compatible School OS release yet: the image's own check names both versions). The pin moves with School OS's
+# releases (bin/host-pins.sh follow, .github/workflows/school-os.yml).
 #
 # Environment: GITHUB_* of the run, GH_TOKEN (the run's token: actions: read and checks: read for `plan`, checks: write
-# for `result`), EVENT (the run's event), BASE (the pull request's base or the push's previous commit), TRY, HEAD_SHA
-# (the commit the result belongs to). Needs git (a full clone), jq, curl, docker, sha256sum, python3. Exit code: 0
-# done, 1 a failed trial or a failure, 2 usage.
+# for `result`), BASE (the pull request's base, if any), HEAD_SHA (the commit the result belongs to).
+# Needs git (a full clone), jq, curl, docker, sha256sum. Exit code: 0 done, 1 a failed trial or a failure, 2 usage.
 set -euo pipefail
 
-IGNORE='^(README\.md|CHANGELOG\.md|LICENSE|NOTICE|AGENTS\.md|CONTRIBUTING\.md|\.gitignore|renovate\.json|docs/.*|\.github/workflows/(ci|release)\.yml)$'
+IGNORE='^(README\.md|CHANGELOG\.md|LICENSE|NOTICE|LICENSE-APACHE|AGENTS\.md|CONTRIBUTING\.md|\.gitignore|renovate\.json|docs/.*|\.github/workflows/(ci|release|template|school-os)\.yml)$'
 api="${GITHUB_API_URL:-https://api.github.com}"
 gh_api() { curl -fsS -H 'Accept: application/vnd.github+json' -H "Authorization: Bearer $GH_TOKEN" "$@"; }
 out() { printf '%s=%s\n' "$1" "$2" >> "${GITHUB_OUTPUT:-/dev/stdout}"; }
@@ -40,14 +39,6 @@ fingerprint_remote() {
 
 plan() {
     local changed='' mine runs id sha passed
-    if [ -n "${TRY:-}" ]; then
-        try_release
-        return
-    fi
-    case "${EVENT:-}" in
-        push | pull_request) ;;
-        *) pinned_host; return ;;
-    esac
     if [ -n "${BASE:-}" ] && git cat-file -e "$BASE^{commit}" 2> /dev/null; then
         changed="$(git diff --name-only "$BASE" HEAD | grep -vE "$IGNORE" || :)"
         if [ -z "$changed" ]; then
@@ -73,45 +64,18 @@ plan() {
             return
         fi
     done <<< "$runs"
-    pinned_host
-}
 
-# the release to try instead of the pin, written into this checkout's dev/host.lock (tools/school_os.py pin)
-try_release() {
-    local args rc=0
-    case "$TRY" in
-        stable) args=(--newer) ;;
-        fast) args=(--fast --newer) ;;
-        *) args=("$(sed -nE 's/^([^#@[:space:]]+)@sha256:.*/\1/p' dev/host.lock):$TRY") ;;
-    esac
-    python3 -B tools/school_os.py pin "${args[@]}" || rc=$?
-    if [ "$rc" = 3 ]; then
-        out state skipped
-        out reason "no School OS $TRY release to try"
-        return
-    fi
-    [ "$rc" = 0 ] || exit "$rc"
-    if [[ "$TRY" =~ ^(stable|fast)$ ]] && git diff --quiet dev/host.lock; then
-        out state skipped
-        out reason "the newest School OS $TRY release is not newer than the pinned one: nothing new to try"
-        return
-    fi
-    pinned_host
-}
-
-# the host of the trial: the image of dev/host.lock, pulled, its module API against composer.json's
-pinned_host() {
     local image version check rc=0
     image="$(grep -svE '^\s*(#|$)' dev/host.lock | head -1 || :)"
-    version="$(sed -nE 's/^#.*School OS ([^ ]+) \(.*/\1/p' dev/host.lock 2> /dev/null | head -1 || :)"
+    version="$(sed -nE 's/^# School OS ([^:]+): .*/\1/p' dev/host.lock 2> /dev/null | head -1 || :)"
     if [ -z "$image" ]; then
         out state unavailable
-        out reason "no School OS release is pinned (dev/host.lock: tools/school_os.py pin)"
+        out reason "no School OS release is pinned (dev/host.lock: bin/host-pins.sh follow writes it)"
         return
     fi
     if ! docker pull -q "$image" > /dev/null; then
         out state unavailable
-        out reason "the development image of dev/host.lock cannot be pulled anonymously ($image): tools/school_os.py pin a released one"
+        out reason "the development image of dev/host.lock cannot be pulled anonymously ($image): bin/host-pins.sh follow pins a released one"
         return
     fi
     # the module API: an image without the one composer.json requires is no compatible host (yet), not a failed trial
@@ -120,12 +84,11 @@ pinned_host() {
     cat "$check"
     if [ "$rc" = 1 ]; then
         out state unavailable
-        out reason "no compatible School OS release: $(grep -F 'NOT compatible' "$check" | head -1). The trial runs again with a School OS release that has it (tools/school_os.py pin, or the module's requirement)"
+        out reason "no compatible School OS release is pinned: $(grep -F 'NOT compatible' "$check" | head -1). The trial runs again with a School OS release that has it (bin/host-pins.sh follow, or the module's requirement)"
         return
     fi
     [ "$rc" = 0 ] || { echo "the image's compatibility check did not run (exit $rc)" >&2; exit 1; }
     out state run
-    out image "$image"
     out host "School OS ${version:-(no version named)}, its development image $image (dev/host.lock)"
 }
 
@@ -143,10 +106,10 @@ result() {
     local text="**Host trial: $title**"
     [ -z "$host" ] || text+=$'\n\n'"Host: $host"
     [ -z "$reason" ] || text+=$'\n\n'"$reason"
-    [ "$conclusion" != skipped ] || text+=$'\n\n''A skipped trial is no pass.'
+    [ "$conclusion" != skipped ] || text+=$'\n\n''A skipped trial is no pass: it names the run that passed on the same content.'
     printf '%s\n' "$text" >> "${GITHUB_STEP_SUMMARY:-/dev/stdout}"
-    # a release tried instead of the pin (TRY) has its result in the summary only: the commit's check run is its pin's
-    [ -n "${TRY:-}" ] || jq -n --arg sha "$HEAD_SHA" --arg c "$conclusion" --arg t "Host trial: $title" --arg s "$text" \
+    out conclusion "$conclusion"
+    jq -n --arg sha "$HEAD_SHA" --arg c "$conclusion" --arg t "Host trial: $title" --arg s "$text" \
         '{name: "Host trial result", head_sha: $sha, status: "completed", conclusion: $c, output: {title: $t, summary: $s}}' \
         | gh_api -X POST "$api/repos/$GITHUB_REPOSITORY/check-runs" --data-binary @- > /dev/null \
         || echo "::warning::The check run could not be written (checks: write): the result is in this summary."

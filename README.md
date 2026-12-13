@@ -104,8 +104,21 @@ module boundary. The tests use an in-memory controller (`tests/Support/MockContr
 nor the School OS source is needed. It needs PHP 8.3 or later and Composer 2. After a change of `composer.json`, run
 `composer update --lock` and commit the lock with it.
 
-The module API and its test kit are locked in `composer.lock` and raised by hand. `bin/release.php`,
-`bin/phpstan-release.neon` and `tests/ReleaseTest.php` come from the module template and are kept unchanged.
+The module API and its test kit are locked in `composer.lock` and raised by hand.
+
+### From the module template
+
+These files are the module template's (the repository `digiszter/module-template`), kept unchanged (take its fixes by
+copying them; `docs/guide/` in their comments is the template's guide, and `template.yml` its own check):
+`renovate.json`, `.github/workflows/ci.yml`, `release.yml` and `school-os.yml`, `bin/release.php`,
+`bin/phpstan-release.neon`, `tests/ReleaseTest.php`, `bin/host-pins.sh`, `bin/host-trial-plan.sh` and `bin/dev`.
+
+This repository's own difference is the host trial: in `.github/workflows/host-trial.yml` one step runs
+`bin/host-trial.sh` (the adapter against a sample controller) in place of the template's `bin/dev up`, `check` and
+`test-host`, and a failed trial prints the host's log.
+
+The release tool's tests do not run in this repository's CI. After taking a new `bin/release.php`:
+`vendor/bin/phpunit --testsuite release` and `vendor/bin/phpstan analyse -c bin/phpstan-release.neon`.
 
 ### Developer host
 
@@ -123,10 +136,13 @@ bin/dev down      # stop (bin/dev reset: a fresh database)
 `bin/dev help` lists the rest. `.dev/env` sets other ports or another project name (`DEV_HOST_PORT_WEB=…`,
 `DEV_HOST_PROJECT=…`).
 
-The School OS release: `tools/school_os.py` (Python 3) reads the registry anonymously. `releases` lists them, `pin`
-pins the newest stable one (`--fast`: the newest fast or stable one; `IMAGE:VERSION`: that one), `check` checks the
-pin. When School OS's source repository moves to another owner, its image moves with it: pin once from there
-(`tools/school_os.py pin ghcr.io/<owner>/school-os-dev:<version>`).
+The School OS release: `bin/host-pins.sh` (Bash, curl, jq) reads the registry anonymously and writes `dev/host.lock`.
+`follow` pins the newest release of the lock's channel when it is newer than the pinned one (`stable` by default;
+`follow --channel fast` takes the fast releases too), `pin VERSION` pins that one. `.github/workflows/school-os.yml`
+runs `follow` every Monday (or by hand): a newer release comes in a pull request, merged by itself when CI and the host
+trial pass on it, and left open for a person otherwise. Until School OS has a stable release, the pin stays where it
+is. When School OS's source repository moves to another owner, its image moves with it: follow it once
+(`SCHOOL_OS_DEV_IMAGE=ghcr.io/<owner>/school-os-dev bin/host-pins.sh follow`).
 
 ### Host trial
 
@@ -136,12 +152,11 @@ on the host's private address, `bin/host-integration.sh`): report, apply, read b
 wrong certificate pin. Exit code 0 passed, 1 failed, 3 no compatible host (the image has another module API than
 `composer.json` requires). It changes the developer host's database: `bin/dev reset` starts afresh.
 
-`.github/workflows/host-trial.yml` runs it on the pin when the package changes (not the documentation), and once a week
-on the newest School OS release of the channel when that is newer than the pin (the repository variable
-`SCHOOL_OS_CHANNEL`: `stable` by default, or `fast`; by hand, any release). Its result is the check run „Host trial
-result”: passed, failed, skipped (the same content passed before on the same pin: that run is named) or not available
-(no compatible School OS release yet, with the reason). It is not a required check and needs no secret. The unit tests
-(`./ci.sh`) need no host.
+`.github/workflows/host-trial.yml` runs it on the pin, on a pull request that changes more than the documentation or the
+other workflows (not again after the merge), and on the pull request that moves the pin. Its result is the check run
+„Host trial result”: passed, failed, skipped (the same content passed before on the same pin: that run is named) or not
+available (no compatible School OS release yet, with the reason). It is not a required check and needs no secret; only
+the pin's own pull request waits for it. The unit tests (`./ci.sh`) need no host.
 
 ## Releases
 
@@ -151,8 +166,9 @@ release. The version follows Semantic Versioning from the Conventional Commits s
 or `BREAKING CHANGE:` breaks, `feat:` adds, anything else fixes; a changed `require` adds at least. On 0.x a break
 raises the minor and everything else the patch. The workflow builds `adapter-unifi-X.Y.Z.zip` and `SHA256SUMS`, test
 installs them, publishes the release with the tag `X.Y.Z` and verifies it. The earlier releases keep their tags
-`vX.Y.Z`; they count the same (the last release, a version never made again). A manual run can raise at least the minor
-or major version (`raise`).
+`vX.Y.Z`; they count the same (the last release, a version never made again). It runs after CI on main, and every Monday
+for a run that stopped or never started; every run verifies the last release, also one with nothing to release. A manual
+run can raise at least the minor or major version (`raise`).
 
 Preview the next release:
 
