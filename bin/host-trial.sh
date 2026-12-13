@@ -23,13 +23,13 @@ step() { printf '\n==== %s ====\n' "$*"; }
 
 step '1. The module API'
 image="${DEV_HOST_IMAGE:-$(grep -svE '^[[:space:]]*(#|$)' "$root/dev/host.lock" | head -1 | tr -d '[:space:]')}"
-[ -n "$image" ] || { echo 'NO COMPATIBLE HOST: no School OS release is pinned (dev/host.lock: tools/school_os.py pin)'; exit 3; }
+[ -n "$image" ] || { echo 'NO COMPATIBLE HOST: no School OS release is pinned (dev/host.lock: bin/host-pins.sh follow writes it)'; exit 3; }
 docker image inspect "$image" > /dev/null 2>&1 || docker pull -q "$image" > /dev/null \
     || { echo "NO COMPATIBLE HOST: the development image cannot be pulled ($image)"; exit 3; }
 rc=0
 docker run --rm -v "$root:/workspace:ro" --entrypoint php "$image" /usr/share/dev-host/check.php || rc=$?
 if [ "$rc" = 1 ]; then
-    echo "NO COMPATIBLE HOST: $image has another module API than composer.json requires (tools/school_os.py pin a release that has it)"
+    echo "NO COMPATIBLE HOST: $image has another module API than composer.json requires (bin/host-pins.sh pins a release that has it)"
     exit 3
 fi
 [ "$rc" = 0 ] || { echo "FAILED: the image's compatibility check did not run (exit $rc)"; exit 1; }

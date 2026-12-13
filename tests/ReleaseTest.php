@@ -7,7 +7,7 @@ namespace SchoolOsExample\Notes\Tests;
 use PHPUnit\Framework\TestCase;
 
 /**
- * The release workflow's decisions (bin/release.php) on a synthetic package's git history: what is released and as
+ * What the release workflow decides (bin/release.php) on a synthetic package's git history: what is released and as
  * which version, what is not, and the package it builds. The releases are given as `gh release list` gives them.
  */
 final class ReleaseTest extends TestCase
@@ -47,8 +47,8 @@ final class ReleaseTest extends TestCase
     public function testTheFirstReleaseIsZeroOneZeroAndItsPackageIsTheSameEveryTime(): void
     {
         $plan = $this->plan([]);
-        $this->assertSame(['action' => 'release', 'version' => '0.1.0', 'level' => 'first', 'base' => ''],
-            $this->only($plan, 'action', 'version', 'level', 'base'));
+        $this->assertSame(['action' => 'release', 'version' => '0.1.0', 'tag' => '0.1.0', 'level' => 'first', 'base' => ''],
+            $this->only($plan, 'action', 'version', 'tag', 'level', 'base'), 'the tag is the version, without a v');
         $this->assertSame(['acme/trips', 'trips', 'Acme\\Trips\\TripsModule'], [$plan['out']['package'], $plan['out']['archive'], $plan['out']['module']]);
         $this->assertStringContainsString('- The first release.', $plan['notes']);
         $this->assertStringContainsString('- feat: the trips (', $plan['notes']);
@@ -70,7 +70,8 @@ final class ReleaseTest extends TestCase
     public function testWhatTheInstallationDoesNotGetIsNotReleased(): void
     {
         $this->release('0.1.0');
-        $this->assertSame(['action' => 'none', 'verify' => '0.1.0'], $this->only($this->plan(), 'action', 'verify'),
+        $released = $this->head();
+        $this->assertSame(['action' => 'none', 'verify' => '0.1.0', 'verify_sha' => $released], $this->only($this->plan(), 'action', 'verify', 'verify_sha'),
             'the released commit itself: its release is verified');
 
         $this->write(['composer.lock' => "{\"content-hash\": \"2\"}\n"]);
@@ -84,8 +85,8 @@ final class ReleaseTest extends TestCase
             'config' => ['sort-packages' => true]])]);
         $this->commit('chore(deps): the development tools');
         $plan = $this->plan();
-        $this->assertSame(['action' => 'none', 'verify' => ''], $this->only($plan, 'action', 'verify'),
-            'CI, tests, the README, the development requirements');
+        $this->assertSame(['action' => 'none', 'verify' => '0.1.0', 'verify_sha' => $released], $this->only($plan, 'action', 'verify', 'verify_sha'),
+            'CI, tests, the README, the development requirements: nothing to release, the last release is verified on its commit');
     }
 
     public function testAChangeOfThePackageIsReleasedAsItsLargestCommitSays(): void
@@ -98,8 +99,8 @@ final class ReleaseTest extends TestCase
         $this->write(['src/Day.php' => "<?php\n// a day\n"]);
         $this->commit('feat(trips): a day view');
         $plan = $this->plan();
-        $this->assertSame(['action' => 'release', 'version' => '0.1.1', 'level' => 'feature', 'base' => '0.1.0'],
-            $this->only($plan, 'action', 'version', 'level', 'base'), 'on 0.x an addition is a patch');
+        $this->assertSame(['action' => 'release', 'version' => '0.1.1', 'level' => 'feature', 'base' => '0.1.0', 'verify' => '0.1.1', 'verify_sha' => $this->head()],
+            $this->only($plan, 'action', 'version', 'level', 'base', 'verify', 'verify_sha'), 'on 0.x an addition is a patch; the new release is verified on its commit');
         $this->assertStringContainsString('- fix: the trips list (', $plan['notes']);
         $this->assertStringContainsString('- feat(trips): a day view (', $plan['notes']);
         $this->assertStringNotContainsString('test helper', $plan['notes'], 'a commit that misses the package is not in the notes');
@@ -170,6 +171,7 @@ final class ReleaseTest extends TestCase
             ["Merge pull request #12 from acme/rename\n\nfeat!: the trips are renamed", '8.0.0'],
             ["Merge pull request #12 from acme/rename\n\nfeat: a day view", '7.1.0'],
             ["Merge branch 'rename'", '7.0.1'],
+            ["Merge pull request #13 from acme/fix\n\nfix: the trips list", '7.0.1'],
         ] as $i => [$message, $version]) {
             $this->git('checkout', '-q', '-b', "change-$i", '7.0.0');
             $this->write(['src/Trips.php' => "<?php\n// fixed $i\n"]);
@@ -182,7 +184,8 @@ final class ReleaseTest extends TestCase
             $plan = $this->plan(['7.0.0']);
             $this->assertSame($version, $plan['out']['version'], $message);
             $this->assertStringNotContainsString('no Conventional Commits subject', $plan['err'], 'a merge without a type is its commits');
-            $this->assertStringContainsString('- fix: the trips list (', $plan['notes']);
+            $this->assertSame(1, substr_count($plan['notes'], '- fix: the trips list ('),
+                "$message: a pull request's title that is its commit's subject is one line");
         }
     }
 
@@ -194,42 +197,51 @@ final class ReleaseTest extends TestCase
         $this->commit('fix: two');
         $second = $this->head();
         $this->git('tag', '0.1.1', $first);   // a tag without a release, on another commit
-        $this->git('tag', 'v0.1.2', $first);   // and one of the earlier form
         $plan = $this->plan(['0.1.0']);
-        $this->assertSame(['version' => '0.1.3', 'tag' => '0.1.3'], $this->only($plan, 'version', 'tag'));
-        $this->assertStringContainsString("the tag 0.1.1 is on $first, not on $second, and has no release: 0.1.1 is skipped", $plan['err']);
-        $this->assertStringContainsString("the tag v0.1.2 is on $first, not on $second, and has no release: 0.1.2 is skipped", $plan['err']);
+        $this->assertSame('0.1.2', $plan['out']['version']);
+        $this->assertStringContainsString('0.1.1 is skipped', $plan['err']);
 
-        $this->git('tag', '0.1.3', $second);   // a stopped run's tag on this commit: used as it is
-        $this->assertSame('0.1.3', $this->plan(['0.1.0'])['out']['version']);
+        $this->git('tag', '0.1.2', $second);   // a stopped run's tag on this commit: used as it is
+        $this->assertSame('0.1.2', $this->plan(['0.1.0'])['out']['version']);
 
         $this->write(['src/Trips.php' => "<?php\n// 3\n"]);
         $this->commit('fix: three');
-        $this->release('0.1.4');
-        $this->assertSame(['action' => 'none', 'verify' => ''], $this->only($this->plan(['0.1.0', '0.1.4'], ['--sha', $second]), 'action', 'verify'),
-            'a commit that is in a later release already (a late or repeated run)');
-        $this->assertSame(['action' => 'none', 'verify' => ''], $this->only($this->plan(['0.1.0', '0.1.4'], ['--sha', $first]), 'action', 'verify'));
+        $this->release('0.1.3');
+        $third = $this->head();
+        $this->assertSame(['action' => 'none', 'verify' => '0.1.3', 'verify_sha' => $third], $this->only($this->plan(['0.1.0', '0.1.3'], ['--sha', $second]), 'action', 'verify', 'verify_sha'),
+            'a commit that is in a later release already (a late or repeated run): the last release is verified on its commit');
+        $this->assertSame(['action' => 'none', 'verify' => '0.1.3', 'verify_sha' => $third], $this->only($this->plan(['0.1.0', '0.1.3'], ['--sha', $first]), 'action', 'verify', 'verify_sha'));
     }
 
-    public function testTheEarlierReleasesTaggedWithAVCountTheSame(): void
+    public function testTheReleasesTaggedWithAVBeforeCountTheSameAndTheNextOneHasNoV(): void
     {
-        $this->git('tag', 'v0.1.4');   // the last release, of the earlier form
-        $this->assertSame(['action' => 'none', 'base' => 'v0.1.4', 'verify' => 'v0.1.4'],
-            $this->only($this->plan(['v0.1.3', 'v0.1.4']), 'action', 'base', 'verify'), 'its commit: its release is verified');
+        $this->release('0.1.8', 'v');
+        $released = $this->head();
+        $this->assertSame(['action' => 'none', 'base' => 'v0.1.8', 'verify' => 'v0.1.8', 'verify_sha' => $released],
+            $this->only($this->plan(), 'action', 'base', 'verify', 'verify_sha'), 'the last release is its v-tag, verified as it is');
 
         $this->write(['src/Trips.php' => "<?php\n// fixed\n"]);
         $this->commit('fix: the trips list');
-        $plan = $this->plan(['v0.1.3', 'v0.1.4']);
-        $this->assertSame(['action' => 'release', 'version' => '0.1.5', 'tag' => '0.1.5', 'base' => 'v0.1.4', 'verify' => '0.1.5'],
-            $this->only($plan, 'action', 'version', 'tag', 'base', 'verify'), 'no first release again, and a tag without a v');
-        $this->assertStringStartsWith('- fix: the trips list (', $plan['notes'], 'only the commits since v0.1.4');
-        $this->assertStringNotContainsString('feat: the trips', $plan['notes']);
+        $plan = $this->plan(['v0.1.7', 'v0.1.8']);
+        $this->assertSame(['action' => 'release', 'version' => '0.1.9', 'tag' => '0.1.9', 'level' => 'fix', 'base' => 'v0.1.8', 'verify' => '0.1.9'],
+            $this->only($plan, 'action', 'version', 'tag', 'level', 'base', 'verify'), 'the last v-tag is the baseline, the new tag has no v');
+        $this->assertStringNotContainsString('The first release', $plan['notes']);
+        $this->assertStringContainsString('- fix: the trips list (', $plan['notes']);
+        $this->assertStringContainsString('release 0.1.9 (fix after v0.1.8;', $plan['err']);
 
-        $this->release('0.1.5');
+        $this->git('tag', 'v0.1.9', $released);   // a v-tag of the next version on another commit, without a release
+        $plan = $this->plan(['v0.1.8']);
+        $this->assertSame(['version' => '0.1.10', 'tag' => '0.1.10'], $this->only($plan, 'version', 'tag'), 'a version is never made again in either form');
+        $this->assertStringContainsString('the tag v0.1.9 is on '.$released, $plan['err']);
+
+        $this->release('0.1.10');
+        $this->assertSame(['action' => 'none', 'base' => '0.1.10', 'verify' => '0.1.10'], $this->only($this->plan(['v0.1.8', '0.1.10']), 'action', 'base', 'verify'),
+            'the highest version of either form is the last release');
         $this->write(['src/Day.php' => "<?php\n"]);
-        $this->commit('refactor!: a day');
-        $this->assertSame(['version' => '0.2.0', 'base' => '0.1.5'], $this->only($this->plan(['v0.1.4', '0.1.5']), 'version', 'base'),
-            'the highest of both forms');
+        $this->commit('feat!: a day view');
+        $this->assertSame(['version' => '0.2.0', 'base' => '0.1.10'], $this->only($this->plan(['v0.1.8', '0.1.10']), 'version', 'base'));
+        $this->assertSame(['version' => '0.2.0', 'base' => 'v0.1.8'], $this->only($this->plan(['v0.1.8', 'release-2', 'version9.9.9']), 'version', 'base'),
+            'a release whose tag is no version (X.Y.Z or vX.Y.Z) is no baseline');
     }
 
     public function testRaiseLeavesZeroOnlyWhenAsked(): void
@@ -242,7 +254,7 @@ final class ReleaseTest extends TestCase
         $this->assertSame('1.0.0', $this->plan(['0.3.4'], ['--raise', 'major'])['out']['version']);
     }
 
-    public function testItRefusesAVersionInComposerJsonAndAnUninitializedCopyOfTheTemplate(): void
+    public function testItRefusesAVersionInComposerJsonAndReleasesNothingOfAnUninitializedCopyOfTheTemplate(): void
     {
         $this->write(['composer.json' => $this->composer(['version' => '0.1.0'])]);
         $this->commit('fix: a version by hand');
@@ -252,7 +264,11 @@ final class ReleaseTest extends TestCase
 
         $this->write(['composer.json' => $this->composer(['name' => 'digiszter/module-template'])]);
         $this->commit('fix: the template');
-        $this->assertSame(1, $this->plan([], ['--repository', 'acme/trips'])['exit'], 'a repository made from the template, not initialized');
+        $plan = $this->plan([], ['--repository', 'acme/trips']);
+        $this->assertSame(['exit' => 0, 'action' => 'none', 'reason' => 'uninitialized', 'verify' => ''],
+            ['exit' => $plan['exit']] + $this->only($plan, 'action', 'reason', 'verify'), 'a repository made from the template, not initialized: a green run');
+        $this->assertStringContainsString("::notice::the package still has the template's name: run bin/init.php", $plan['err']);
+        $this->assertSame('', $plan['notes']);
         $this->assertSame('0.1.0', $this->plan([], ['--repository', 'digiszter/module-template'])['out']['version'], 'the template itself');
     }
 
@@ -285,10 +301,10 @@ final class ReleaseTest extends TestCase
         $this->git('commit', '-q', '-m', $message);
     }
 
-    /** a published release of HEAD: its tag */
-    private function release(string $version): void
+    /** a published release of HEAD: its tag (an earlier release's: vX.Y.Z) */
+    private function release(string $version, string $prefix = ''): void
     {
-        $this->git('tag', $version);
+        $this->git('tag', $prefix.$version);
     }
 
     private function head(): string
@@ -304,7 +320,7 @@ final class ReleaseTest extends TestCase
     }
 
     /**
-     * The plan of HEAD with these published releases (default: every X.Y.Z or vX.Y.Z tag).
+     * The plan of HEAD with these published releases (default: every X.Y.Z and vX.Y.Z tag).
      *
      * @param list<string>|null $released
      * @param list<string> $more
