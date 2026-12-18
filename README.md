@@ -165,8 +165,8 @@ release. The version follows Semantic Versioning from the Conventional Commits s
 or `BREAKING CHANGE:` breaks, `feat:` adds, anything else fixes; a changed `require` adds at least. On 0.x a break
 raises the minor and everything else the patch. The workflow builds `adapter-unifi-X.Y.Z.zip` and `SHA256SUMS`, test
 installs them, publishes the release with the tag `X.Y.Z` and verifies it. The earlier releases keep their tags
-`vX.Y.Z`; they count the same (the last release, a version never made again). It runs after CI on main, and every Monday
-for a run that stopped or never started; every run verifies the last release, also one with nothing to release. A manual
+`vX.Y.Z`; they count the same (the last release, a version never made again). It runs after CI on main, and by hand (Run
+workflow) for a run that stopped or never started; every run verifies the last release, also one with nothing to release. A manual
 run can raise at least the minor or major version (`raise`).
 
 Preview the next release:
