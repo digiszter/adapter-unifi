@@ -139,7 +139,7 @@ bin/dev down      # stop (bin/dev reset: a fresh database)
 The School OS release: `bin/host-pins.sh` (Bash, curl, jq) reads the registry anonymously and writes `dev/host.lock`.
 `follow` pins the newest release of the lock's channel when it is newer than the pinned one (here `fast`: every
 release; `follow --channel stable` takes the stable ones only), `pin VERSION` pins that one. `.github/workflows/school-os.yml`
-runs `follow` every Monday (or by hand): a newer release comes in a pull request, merged by itself when CI and the host
+runs `follow` after every School OS release (or by hand): a newer release comes in a pull request, merged by itself when CI and the host
 trial pass on it, and left open for a person otherwise. When School OS's source repository moves to another owner, its image moves with it: follow it once
 (`SCHOOL_OS_DEV_IMAGE=ghcr.io/<owner>/school-os-dev bin/host-pins.sh follow`).
 
