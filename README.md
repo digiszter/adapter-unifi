@@ -70,24 +70,20 @@ openssl s_client -connect 192.0.2.1:443 </dev/null | openssl x509 -pubkey -noout
 
 ## Installation
 
-1. Add the package to the installation's Composer files:
+On a School OS instance managed by `sosctl` (the organisation's Operations guide, „Modulok”):
 
-   ```json
-   {
-       "repositories": [
-           {"type": "vcs", "url": "https://github.com/digiszter/adapter-unifi"},
-           {"type": "vcs", "url": "https://github.com/digiszter/module-api"}
-       ],
-       "require": {"digiszter/adapter-unifi": "^0.1"}
-   }
-   ```
+```sh
+sosctl /srv/school-os/iskola module add digiszter/adapter-unifi --repository https://github.com/digiszter/adapter-unifi.git
+```
 
-   A release zip also works as an `artifact` repository (check it first: `sha256sum -c SHA256SUMS`).
-2. Run `php bin/modules.php check` in the School OS installation.
-3. Add the module settings and the binding above, with `writable: []`. Compare the report with the controller, then
-   allow room networks by name, or `["*"]`.
+1. Under `modules:` in the instance's `config.yaml` add `unifi_network: {enabled: false}`, then
+   `sosctl /srv/school-os/iskola update plan` and `update apply --plan <the plan's id>`.
+2. Add the module settings and the binding above, with `enabled: true` and `writable: []`, then
+   `sosctl /srv/school-os/iskola validate` and, in the instance's directory,
+   `docker compose up -d --force-recreate web scheduler`.
+3. Compare the report with the controller, then allow room networks by name, or `["*"]`.
 
-Upgrade: install the new version; the acknowledgements are kept. Roll back: remove the binding (or set
+Upgrade: `sosctl … module update digiszter/adapter-unifi`, then `update plan` and `update apply`; the acknowledgements are kept. Roll back: remove the binding (or set
 `writable: []`); the controller keeps the last written schedules.
 
 It provides `core.wifi` 1.0 (`src/UnifiModule.php`). The module API range it needs is `school-os/module-api` in
